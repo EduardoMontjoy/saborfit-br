@@ -219,3 +219,14 @@ html .switch, html .switch::after { transition-duration: 0.15s !important; }
 html #appContent.calm .anim-in { animation: none; }
 html #appContent { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 html .sf-more { height: 1px; }
+
+/* ===== Fluidez v1.6 =====
+   Las barras superior e inferior flotan sobre la lista: con desenfoque en vivo el
+   celular recalculaba el blur en cada cuadro del scroll. Ahora usan vidrio "pintado". */
+html .bottom-nav, html .top-pill { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(36,25,17,0.94); }
+html body.light .bottom-nav, html body.light .top-pill { background: rgba(255,250,243,0.95); }
+/* En pantallas táctiles el "hover" se queda pegado tras tocar y animaba la foto sin motivo */
+@media (hover: none) {
+  .recipe-card:hover { transform: none; }
+  .recipe-card:hover .recipe-img-wrap img { transform: none; }
+}

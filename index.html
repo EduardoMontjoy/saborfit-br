@@ -422,6 +422,7 @@
     let selectedCountry = 'ALL';
     let quickFilter = 'NONE'; // NONE | FAST | HIGH_MATCH | HIGH_PROT
     let searchQuery = '';
+    let searchTimer = 0;
     let pantry = JSON.parse(JSON.stringify(PANTRY_DB));
     let recipes = JSON.parse(JSON.stringify(CATALOG_DISHES.concat(window.CATALOG_SWEETS || [])));
     // hierbas, especias y extras con cantidad por porción
@@ -584,8 +585,8 @@
     function setGoal(g) { goal = g; render(); }
     function setDishType(tp) {
       dishType = tp; quickFilter = 'NONE';
-      render();
       document.getElementById('appContent').scrollTop = 0;
+      render();
     }
 
     function setWater(cupIdx) {
@@ -607,10 +608,24 @@
       b.style.display = shoppingList.length ? 'flex' : 'none';
     }
 
+    // Fluidez: el % "en casa" se calcula una sola vez por plato en cada pasada
+    // (antes se recalculaba miles de veces al ordenar la lista en cada toque).
+    // La memoria se borra sola al terminar la tarea actual y al empezar cada render.
+    let matchCache = null, matchStock = null;
+    function clearMatchCache() { matchCache = null; matchStock = null; }
     function calcMatch(recipe) {
-      const stockIds = new Set(pantry.filter(p => p.inStock).map(p => p.id));
-      const hits = recipe.ingredients.filter((i, idx) => stockIds.has(SF.ingIdOf(recipe, i, idx))).length;
-      return Math.round((hits * 100) / recipe.ingredients.length);
+      if (!matchCache) {
+        matchCache = new Map();
+        matchStock = new Set(pantry.filter(p => p.inStock).map(p => p.id));
+        queueMicrotask(clearMatchCache);
+      }
+      let v = matchCache.get(recipe);
+      if (v === undefined) {
+        const hits = recipe.ingredients.filter((i, idx) => matchStock.has(SF.ingIdOf(recipe, i, idx))).length;
+        v = Math.round((hits * 100) / recipe.ingredients.length);
+        matchCache.set(recipe, v);
+      }
+      return v;
     }
 
     function getMacros(r) {
@@ -698,8 +713,8 @@
       document.querySelectorAll('.nav-btn').forEach((b, idx) => {
         b.classList.toggle('active', ['hoje','despensa','criar','plan','receitas'][idx] === tab);
       });
-      render();
       document.getElementById('appContent').scrollTop = 0;
+      render();
     }
 
     function toggleStock(id) {
@@ -859,6 +874,7 @@
     }
 
     function renderModal() {
+      clearMatchCache();
       if (!activeRecipe) return;
       const tr = t();
       const x = tx();
@@ -967,6 +983,8 @@
 
     let lastRenderTab = null;
     function render() {
+      clearMatchCache();
+      clearTimeout(searchTimer);
       const tr = t();
       const x = tx();
       document.getElementById('appSub').textContent = SF.fx().subtitle(recipes.filter(r => !String(r.id).startsWith('brain')).length);
@@ -1091,7 +1109,7 @@
               <button class="mode-btn ${isFitMode?'active-fit':''}" onclick="setFitMode(true)">${x.fitMode}</button>
             </div>
             <div class="search-row">
-              <input class="search-box" id="searchInput" type="text" placeholder="${x.searchPh}" value="${searchQuery}" oninput="searchQuery=this.value;render();refocusSearch()" />
+              <input class="search-box" id="searchInput" type="text" placeholder="${x.searchPh}" value="${searchQuery}" oninput="onSearchInput(this.value)" />
               <button class="dice-btn" onclick="spinRoulette()" title="Sorpresa">${ico('dice')}</button>
             </div>
             <div class="quick-filters">
@@ -1142,6 +1160,12 @@
     window.addEventListener('pagehide', () => saveState());
     document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(); });
 
+    // Buscador: espera a que el usuario deje de teclear un instante antes de redibujar
+    function onSearchInput(v) {
+      searchQuery = v;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { render(); refocusSearch(); }, 160);
+    }
     // Mantiene el foco y el cursor en el buscador al re-renderizar
     function refocusSearch() {
       const i = document.getElementById('searchInput');
